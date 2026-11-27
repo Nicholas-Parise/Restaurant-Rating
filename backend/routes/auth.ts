@@ -329,6 +329,7 @@ router.post('/forgot-password', forgotLimiter, async (req, res, next) => {
 
 // localhost:3000/auth/reset-password
 // given one time code, email and password reset password
+// This endpoint will atomically update the password of a given user.
 router.post("/reset-password", forgotLimiter, async (req, res) => {
     const { email, otc, password } = req.body;
 
@@ -337,38 +338,9 @@ router.post("/reset-password", forgotLimiter, async (req, res) => {
     }
 
     try {
-        // Fetch session with token
-        const tokenQuery = await db.query(
-            `SELECT user_id, created FROM sessions WHERE token = $1`, [otc]
-        );
-
-        if (tokenQuery.rows.length === 0) {
-            return res.status(400).json({ error: "Invalid or expired token." });
-        }
-
-        const { user_id, created } = tokenQuery.rows[0];
-
-        // Verify that the email matches the user_id
-        const emailCheck = await db.query(
-            `SELECT id FROM users WHERE id = $1 AND email = $2`,
-            [user_id, email]
-        );
-
-        if (emailCheck.rows.length === 0) {
-            return res.status(404).json({ error: "Account not found, or invalid token." });
-        }
-
-        // Check if token is expired (1 hour limit)
-        const expiryTime = 3600000; // 1 hour in milliseconds
-        if (Date.now() - new Date(created).getTime() > expiryTime) {
-            // delete the expired token to clean up space.
-            await db.query("DELETE FROM sessions WHERE token = $1", [otc]);
-            return res.status(400).json({ error: "Token has expired." });
-        }
 
         // Hash new password
         const hashedPassword = await bcrypt.hash(password, 10);
-
 
         const client = await db.connect();
 
@@ -376,15 +348,47 @@ router.post("/reset-password", forgotLimiter, async (req, res) => {
              // BEGIN a transaction
             await client.query('BEGIN');
 
+            // Fetch session with token
+            const tokenQuery = await client.query(
+                `SELECT user_id, created FROM sessions WHERE token = $1 FOR UPDATE;`, [otc]
+            );
+
+            if (tokenQuery.rows.length === 0) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: "Account not found, or invalid token." });
+            }
+
+            const { user_id, created } = tokenQuery.rows[0];
+
+            // Verify that the email matches the user_id
+            const emailCheck = await client.query(
+                `SELECT id FROM users WHERE id = $1 AND email = $2`,
+                [user_id, email]
+            );
+
+            if (emailCheck.rows.length === 0) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: "Account not found, or invalid token." });
+            }
+
+            // Check if token is expired (1 hour limit)
+            const expiryTime = 3600000; // 1 hour in milliseconds
+            if (Date.now() - new Date(created).getTime() > expiryTime) {
+                // delete the expired token to clean up space.
+                await client.query("DELETE FROM sessions WHERE token = $1", [otc]);
+                await client.query("COMMIT"); // Commit the transaction
+                return res.status(400).json({ error: "Account not found, or invalid token." });
+            }
+
             // Update password
             await client.query("UPDATE users SET password = $1 WHERE id = $2", [hashedPassword, user_id]);
 
-            // Delete used reset token
-            await client.query("DELETE FROM sessions WHERE token = $1", [otc]);
+            // Delete all existing sessions
+            await client.query("DELETE FROM sessions WHERE user_id  = $1", [user_id]);
 
             await client.query("COMMIT"); // Commit the transaction
 
-            return res.json({ message: "Password updated successfully." });
+            return res.status(200).json({ message: "Password updated successfully." });
         } catch (error) {
             // if we can't send an email we want to Rollback
             await client.query('ROLLBACK');
