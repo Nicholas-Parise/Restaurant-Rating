@@ -1,6 +1,6 @@
 http:
   middlewares:
-    test-ratelimit:
+    api-ratelimiter:
       rateLimit:
         average: 100
         period: 1s

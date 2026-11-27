@@ -80,6 +80,8 @@ services:
 
       - "traefik.http.services.api.loadbalancer.server.port=3000"
 
+      - "traefik.http.routers.api.middlewares=api-ratelimiter@file"
+
   frontend:
     build: ./frontend
     restart: always
