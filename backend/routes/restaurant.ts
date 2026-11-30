@@ -89,10 +89,12 @@ router.get('/search', async (req, res, next) => {
   var result;
 
 
+  if(radiusInMeters <1){
+    return res.status(400).send('radiusInMeters must be a positive number');
+  }
+
 
   try {
-
-
     /*
         if (searchTerm) {
           if (lat && lng) {
@@ -169,7 +171,7 @@ router.get('/search', async (req, res, next) => {
         }
         */
 
-    if (!searchTerm && !hasLat && !hasLng && !hasTags) {
+    if (!searchTerm && !hasTags && !(hasLat && hasLng)) {
       result = await db.query(`
           WITH count_estimate AS (
             SELECT reltuples::bigint AS total_count
@@ -180,9 +182,10 @@ router.get('/search', async (req, res, next) => {
           FROM restaurants r, count_estimate c
           LIMIT $1 OFFSET $2;`, [pageSize, offset]);
     } else {
-      
-      const latVal = lat ? Number(lat) : null;
-      const lngVal = lng ? Number(lng) : null;
+      // require both lng and lat, or no location is calcualted at all, no fall back.
+
+      const latVal = hasLat ? Number(req.query.lat) : null;
+      const lngVal = hasLng ? Number(req.query.lng) : null;
       const tags = selectedTags?.length ? selectedTags : null;
       const searchVal = searchTerm ? searchTerm : null;
 

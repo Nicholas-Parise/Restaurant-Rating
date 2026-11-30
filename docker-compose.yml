@@ -12,7 +12,10 @@ services:
     command:
       - "--api.dashboard=true"
       - "--providers.docker=true"
-      - --providers.docker.watch=true
+      - "--providers.docker.watch=true"
+
+      - "--providers.file.directory=/etc/traefik/dynamic"
+      - "--providers.file.watch=true"
 
       - "--entrypoints.web.address=:80"
       - "--entrypoints.websecure.address=:443"
@@ -76,6 +79,8 @@ services:
       - "traefik.http.routers.api.tls.certresolver=letsencrypt"
 
       - "traefik.http.services.api.loadbalancer.server.port=3000"
+
+      - "traefik.http.routers.api.middlewares=api-ratelimiter@file"
 
   frontend:
     build: ./frontend

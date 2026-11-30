@@ -70,7 +70,11 @@ export function isEmail(email: string): boolean {
     return emailPattern.test(email);
 }
 
-
+/**
+ * 
+ * @param id UserId
+ * @returns String permission, or null if user doesn't exist.
+ */
 export async function getUserPermissions(id: number|string): Promise<string | null> {
   try {
     const result = await db.query(

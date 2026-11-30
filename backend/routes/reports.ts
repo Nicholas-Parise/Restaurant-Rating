@@ -221,6 +221,11 @@ router.post('/user/:id/ban', authenticate, requirePermission('moderator'), async
     const banneePermission = await getUserPermissions(id);
     const bannerPermission = await getUserPermissions(userId);
 
+    // null check if either is null then either they don't exist or there was an error finding the id.
+    if(!banneePermission || !bannerPermission){
+        return res.status(404).json({ message: "User cannot be found" });
+    }
+
     if(banneePermission === 'admin')
        return res.status(400).json({ message: "Admin cannot be banned" });
 

@@ -194,8 +194,8 @@ router.post('/', authenticate, requirePermission(), async (req, res) => {
   }
   // make sure score is within bounds
   
-  if(!isNumeric(score) || score > 10 || score < 0)
-    return res.status(400).json({ message: "Score is not a number or is out of bounds" });
+  if(!isNumeric(score) || !Number.isInteger(Number(score)) || Number(score) < 0 || Number(score) > 10)
+    return res.status(400).json({ message: "Score must be an integer between 0 and 10" });
 
   try {
 
