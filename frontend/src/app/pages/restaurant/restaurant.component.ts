@@ -263,5 +263,12 @@ export class RestaurantComponent implements OnInit {
 }
 
 
+get formattedType(): string {
+  // Replaces _ and - with a space, then converts to Title Case
+  return this.restaurantEntry.type
+    .replace(/[_-]+/g, ' ')
+    .replace(/\w\S*/g, (txt) => txt.charAt(0).toUpperCase() + txt.substring(1).toLowerCase());
+}
+
 
 }
