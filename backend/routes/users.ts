@@ -140,9 +140,11 @@ router.put('/', authenticate, requirePermission(), async (req, res) => {
   }
 });
 
-// This route is a one time account setup if a user creates their account through Oauth.
-// This is the only time a user will be able to set their Username other than through the register endpoint.
-router.put('/complete', authenticate, async (req, res) => {
+/**
+ * One time route that is only accessible to Oauth users when they first sign in.
+ * This is the only time a user will be able to set their Username other than through the register endpoint.
+ */
+router.put('/complete', authenticate, requirePermission(), async (req, res) => {
   try {
     const userId = req.user.userId; // Get user ID from authenticated token
     var { username, password } = req.body;
@@ -162,7 +164,7 @@ router.put('/complete', authenticate, async (req, res) => {
     }
 
     // Make sure user is still in setup mode
-    const userResult = await db.query("SELECT id,setup FROM users WHERE id = $1", [userId]);
+    const userResult = await db.query("SELECT id, setup FROM users WHERE id = $1", [userId]);
 
     if (userResult.rows.length === 0) {
       return res.status(404).json({ message: "user not found" });

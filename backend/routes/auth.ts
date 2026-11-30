@@ -109,7 +109,7 @@ router.post('/register', async (req, res, next) => {
 })
 
 // localhost:3000/auth/login
-// log in user and return token
+// log in user and return token/cookie
 router.post('/login', async (req, res, next) => {
 
     const { email, password } = req.body;
@@ -280,6 +280,8 @@ router.post('/forgot-password', forgotLimiter, async (req, res, next) => {
 
         const client = await db.connect();
 
+        let inserted = false;
+
         try {
              // BEGIN a transaction
             await client.query('BEGIN');
@@ -287,9 +289,11 @@ router.post('/forgot-password', forgotLimiter, async (req, res, next) => {
             for(let i = 0; i< 1000; i++){
                 try{
                 // try to set token. We need to ensure a unique token, don't want a crash.
+                // This token is only 6 characters, but it is a one time code and is supposed to be easily coppied from an email.
                 const resetToken = generateUniqueToken(); 
                 resetLink = `${url}/recover/${resetToken}`;
                 await client.query("INSERT INTO sessions (user_id, token, created) VALUES ($1, $2, NOW())", [userId, resetToken]);
+                inserted = true;
                 break;
                 }catch(error : any){
                     // Handle duplicate token error
@@ -302,6 +306,10 @@ router.post('/forgot-password', forgotLimiter, async (req, res, next) => {
                 }
             }
 
+            if(!inserted){
+                // after 1000 tries it still couldn't get a token.
+                 return res.status(500).json({ message: "Internal Server Error" });
+            }
 
             // disabled while awaiting AWS provisioning.
             //await forgotEmail(email, user_name, resetLink, resetToken, 1);
@@ -310,7 +318,9 @@ router.post('/forgot-password', forgotLimiter, async (req, res, next) => {
 
             await client.query("COMMIT"); // Commit the transaction
 
-            return res.status(200).json({ message: "email sent successfully" });
+            return res.status(500).json({ message: "Email sending is not setup" });
+
+            //return res.status(200).json({ message: "email sent successfully" });
         } catch (error) {
             // if we can't send an email we want to Rollback
             await client.query('ROLLBACK');
@@ -371,8 +381,8 @@ router.post("/reset-password", forgotLimiter, async (req, res) => {
                 return res.status(400).json({ error: "Account not found, or invalid token." });
             }
 
-            // Check if token is expired (1 hour limit)
-            const expiryTime = 3600000; // 1 hour in milliseconds
+            // Check if token is expired (15 minute limit)
+            const expiryTime = 900000; // 15 minutes in milliseconds
             if (Date.now() - new Date(created).getTime() > expiryTime) {
                 // delete the expired token to clean up space.
                 await client.query("DELETE FROM sessions WHERE token = $1", [otc]);
