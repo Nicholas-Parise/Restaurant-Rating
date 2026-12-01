@@ -3,7 +3,7 @@ import db from "../utils/db";
 import authenticate from "../middleware/authenticate";
 import createNotification from "../middleware/createNotification";
 
-import { isMod, getUserPermissions, isEmail } from "../utils/util";
+import { getUserPermissions, isEmail } from "../utils/util";
 
 const router = express.Router();
 
@@ -46,6 +46,10 @@ router.get('/:contactId', authenticate, requirePermission('moderator'), async (r
     FROM contacts c
     WHERE c.id = $1;`, [contactId]);
 
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: "contact not found." });
+    }
+
     await db.query(`
     UPDATE contacts
       SET status = 'reviewed',
@@ -75,7 +79,12 @@ router.post('/:id/dismiss', authenticate, requirePermission('moderator'), async 
       SET status = 'dismissed',
           reviewed_by = $1,
           reviewed_at = NOW()
-      WHERE id = $2;`, [userId, id]);
+      WHERE id = $2
+      RETURNING 1;`, [userId, id]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: "contact not found." });
+    }
 
     return res.status(200).json({ message: "success" });
   } catch (error) {
@@ -96,7 +105,12 @@ router.post('/:id/resolve', authenticate, requirePermission('moderator'), async 
       SET status = 'resolved',
           reviewed_by = $1,
           reviewed_at = NOW()
-      WHERE id = $2;`, [userId, id]);
+      WHERE id = $2
+      RETURNING 1;`, [userId, id]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: "contact not found." });
+    }
 
     return res.status(200).json({ message: "success" });
   } catch (error) {
@@ -110,8 +124,8 @@ router.post('/:id/resolve', authenticate, requirePermission('moderator'), async 
 router.post('/', async (req, res) => {
   const { subject, message, reason, email, website } = req.body;
   
-  if (email && !isEmail(email)) {
-    return res.status(400).json({ error: "invalid email" });
+  if (!email || (email && !isEmail(email))) {
+    return res.status(400).json({ error: "requires a valid email" });
   }
 
   // honey pot 

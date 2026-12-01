@@ -131,7 +131,7 @@ router.get('/users/:username', async (req, res, next) => {
 });
 
 
-
+// Search though the DB with fuzzy search for a list that matches either the name or description
 router.get('/search', async (req, res, next) => {
   
   const searchTerm = req.query.q;
@@ -239,7 +239,7 @@ router.post('/', authenticate, requirePermission(), async (req, res, next) => {
     const result = await db.query(`
         INSERT INTO lists 
         (user_id, name, description)
-        VALUES ($1, $2, $3) RETURNING *;`, [userId, name, description]);
+        VALUES ($1, $2, $3) RETURNING id, name, description, created;`, [userId, name, description]);
 
     if (result.rows.length === 0) {
       return res.status(404).json({ error: "User not found." });
@@ -275,6 +275,10 @@ router.put('/:list_id', authenticate, requirePermission(), async (req, res, next
       return res.status(403).json({ error: "must own list." });
     }
 
+    if(!name && !description){
+      return res.status(400).json({ error: "name or description is required." });
+    }
+
     name = maxString(name, 50);
     description = maxString(description, 200);
 
@@ -284,10 +288,10 @@ router.put('/:list_id', authenticate, requirePermission(), async (req, res, next
           name = COALESCE($1, name),
           description = COALESCE($2, description),
           updated = NOW()
-        WHERE user_id = $3 AND id = $4 RETURNING *;`, [name, description, userId, list_id]);
+        WHERE user_id = $3 AND id = $4 RETURNING id, name, description, created;`, [name, description, userId, list_id]);
 
     if (result.rows.length === 0) {
-      return res.status(404).json({ error: "restaurant not found." });
+      return res.status(404).json({ error: "List not found." });
     }
 
     res.status(200).json({ list: result.rows[0], message: "success" });
@@ -349,7 +353,11 @@ router.delete('/:list_id/:restaurant_id', authenticate, requirePermission(), asy
       return res.status(403).json({ error: "must own list." });
     }
 
-    await db.query("DELETE FROM listed_restaurants WHERE list_id = $1 AND restaurant_id = $2", [list_id, restaurant_id]);
+    const result = await db.query("DELETE FROM listed_restaurants WHERE list_id = $1 AND restaurant_id = $2 RETURNING 1", [list_id, restaurant_id]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: "List or restaurant not found." });
+    }
 
     res.status(200).json("success");
 
@@ -372,7 +380,11 @@ router.delete('/:list_id', authenticate, requirePermission(), async (req, res, n
       return res.status(403).json({ error: "must own list." });
     }
     // delete cascade
-    await db.query(`DELETE FROM lists WHERE id = $1 AND user_id = $2;`, [list_id, userId]);
+    const result = await db.query(`DELETE FROM lists WHERE id = $1 AND user_id = $2;`, [list_id, userId]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: "List not found." });
+    }
 
     res.status(200).json("success");
 

@@ -93,7 +93,12 @@ router.post('/register', async (req, res, next) => {
             //await welcomeEmail(email, username);
         }
 
-        res.status(201).json({ message: "User registered successfully", user: result.rows[0] });
+        const returnUser = result.rows[0];
+
+        delete returnUser["id"];
+        delete returnUser["notifications"];
+
+        res.status(201).json({ message: "User registered successfully", user: returnUser });
     } catch (error: any) {
         console.error(error);
 
@@ -143,6 +148,7 @@ router.post('/login', async (req, res, next) => {
         const returnUser = user.rows[0];
 
         delete returnUser["password"];
+        delete returnUser["id"];
 
         res.cookie('session', token, {
             httpOnly: true,
@@ -151,8 +157,12 @@ router.post('/login', async (req, res, next) => {
             domain: '.deglazd.com',
             maxAge: 7 * 24 * 60 * 60 * 1000
         });
-
-        return res.status(200).json({ message: "Login successful", token, ...returnUser });
+        if(isProd){
+            return res.status(200).json({ message: "Login successful", ...returnUser });
+        }else{
+            return res.status(200).json({ message: "Login successful", token, ...returnUser });
+        }
+        
     } catch (error) {
         console.error(error);
         return res.status(500).json({ message: "Error logging in" });
@@ -166,16 +176,12 @@ router.post('/logout', authenticate, async (req, res, next) => {
 
     const token = req.token;
 
-    if (!token) {
-        return res.status(401).json({ message: "No token provided" });
-    }
-
     try {
         const isProd = process.env.STATUS === "PROD";
 
         await db.query("DELETE FROM sessions WHERE token = $1", [token]);
 
-       res.clearCookie('session', {
+        res.clearCookie('session', {
             httpOnly: true,
             secure: isProd,
             sameSite: 'lax',
@@ -198,7 +204,7 @@ router.get('/me', authenticate, async (req, res, next) => {
     const userId = req.user.userId; // Get user ID from authenticated token
 
     try {
-        const user = await db.query("SELECT id, name, username, email, picture, bio, setup, permissions, (google_id IS NOT NULL) AS oauth FROM users WHERE id = $1", [userId]);
+        const user = await db.query("SELECT name, username, email, picture, bio, setup, permissions, (google_id IS NOT NULL) AS oauth FROM users WHERE id = $1", [userId]);
 
         if (user.rows.length === 0) { // If a user gets removed but the token is still active 
             return res.status(404).json({ message: "User not found" });
@@ -220,7 +226,7 @@ router.get('/username/:username', async (req, res, next) => {
     const username = req.params.username;
 
     if (!username) {
-        return res.status(401).json({ message: "username required" });
+        return res.status(400).json({ message: "username required" });
     }
 
     try {
@@ -257,7 +263,7 @@ router.post('/forgot-password', forgotLimiter, async (req, res, next) => {
     const { email } = req.body;
 
     if (!email) {
-        return res.status(401).json({ message: "email required" });
+        return res.status(400).json({ message: "email required" });
     }
 
     try {

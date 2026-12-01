@@ -36,7 +36,7 @@ router.get('/', async (req, res) => {
 
   } catch (err) {
     console.error(err);
-    res.sendStatus(500);
+    return res.status(500).json({ error: 'Server error' });
   }
 });
 

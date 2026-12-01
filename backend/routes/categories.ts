@@ -1,7 +1,7 @@
 import express from "express";
 import db from "../utils/db";
 import authenticate from "../middleware/authenticate";
-import { isMod, getUserPermissions } from "../utils/util";
+import { getUserPermissions } from "../utils/util";
 import requirePermission from "../middleware/requirePermission";
 
 const router = express.Router();
@@ -28,6 +28,10 @@ router.get('/', async (req, res, next) => {
 // get specific category
 router.get('/:categoryId', async (req, res, next) => {
   const categoryId = parseInt(req.params.categoryId);
+
+  if (Number.isNaN(categoryId) || !Number.isInteger(categoryId)) {
+    return res.status(400).json({ error: "Invalid categoryId" });
+  }
 
   try {
     const result = await db.query(
@@ -65,7 +69,7 @@ router.post('/', authenticate, requirePermission('moderator'), async (req, res, 
         VALUES ($1, $2, NOW()) RETURNING *;`, [name, description]);
 
     if (result.rows.length === 0) {
-      return res.status(404).json({ error: "categories not found." });
+      return res.status(401).json({ error: "categories not found." });
     }
 
     res.status(201).json({ message: "category created successfully", category: result.rows[0] });
@@ -78,6 +82,31 @@ router.post('/', authenticate, requirePermission('moderator'), async (req, res, 
     res.status(500).json({ error: "Internal Server Error" });
   }
 });
+
+//delete specific Category
+router.delete('/:categoryId', authenticate, requirePermission('admin'), async (req, res, next) => {
+  const categoryId = parseInt(req.params.categoryId);
+
+  if (Number.isNaN(categoryId) || !Number.isInteger(categoryId)) {
+    return res.status(400).json({ error: "Invalid categoryId" });
+  }
+
+  try {
+    const result = await db.query(
+      `DELETE FROM categories WHERE id = $1 RETURNING 1;`, [categoryId]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: "category not found." });
+    }
+
+    return res.status(200).json({ message: "Category deleted successfully" });
+  } catch (error) {
+    console.error("Error fetching category:", error);
+    res.status(500).json({ error: "Internal Server Error" });
+  }
+
+});
+
 
 //module.exports = router;
 export default router;

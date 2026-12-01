@@ -93,10 +93,6 @@ export async function getUserPermissions(id: number|string): Promise<string | nu
 }
 
 
-export function isMod(permission: string): boolean {
-  return permission === 'moderator' || permission === 'admin';
-}
-
 export function isBanned(permission: string): boolean {
   return permission === 'banned';
 }

@@ -184,7 +184,7 @@ router.put('/complete', authenticate, requirePermission(), async (req, res) => {
             setup = TRUE,
             updated = NOW()
           WHERE id = $3
-          RETURNING id, username, email, name, picture, bio, notifications, created, updated;`, [username, newHashedPassword, userId]);
+          RETURNING username, email, name, picture, bio, notifications, created, updated;`, [username, newHashedPassword, userId]);
 
     if (result.rows.length === 0) {
       return res.status(404).json({ message: "User not found" });
@@ -234,7 +234,7 @@ router.post('/delete', authenticate, async (req, res) => {
     if (!isMatch) {
       return res.status(403).json({ message: "Incorrect password" });
     }
-
+    
     // Delete the users profile picture
     await deleteImage(user.picture);
 
@@ -382,7 +382,8 @@ router.get('/:username', async (req, res) => {
         SELECT r.id, r.name, r.pictures, r.type, r.slug  
         FROM favorite_restaurant fr
         JOIN restaurants r ON fr.restaurant_id = r.id
-        WHERE fr.user_id = $1`, [userId]),
+        WHERE fr.user_id = $1
+        LIMIT 4;`, [userId]),
     db.query(`
         SELECT r.id, r.name, r.pictures, r.type, r.slug 
         FROM reviews rev

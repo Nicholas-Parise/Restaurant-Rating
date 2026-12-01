@@ -15,7 +15,7 @@ router.get('/', authenticate, async (req, res) => {
     const userId = req.user.userId; // Get user ID from authenticated token
 
     const result = await db.query(
-      `SELECT u.id, 
+      `SELECT 
       u.username, 
       u.name, 
       u.picture, 
@@ -34,7 +34,7 @@ router.get('/', authenticate, async (req, res) => {
       WHERE f.user_id = $1 OR f.friend_id = $1;`, [userId]);
 
     if (result.rows.length === 0) {
-      return res.status(404).json({ message: 'no friends found' });
+      return res.status(200).json({ message: 'no friends found' });
     }
 
     return res.status(200).json({ user: result.rows });
@@ -273,7 +273,7 @@ router.delete('/:username', authenticate, requirePermission(), async (req, res, 
           Returning 1;`, [requesterId, userId]);
 
     if (result.rows.length === 0) {
-      return res.status(400).json({ error: "Delete unsuccessful" });
+      return res.status(400).json({ error: "Could not remove friend" });
     }
 
     res.status(200).json("success");

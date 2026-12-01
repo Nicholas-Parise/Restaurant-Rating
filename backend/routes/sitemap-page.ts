@@ -41,7 +41,7 @@ router.get('/sitemap-:page.xml', async (req, res) => {
 
   } catch (err) {
     console.error(err);
-    res.sendStatus(500);
+    return res.status(500).json({ error: 'Server error' });
   }
 });
 

@@ -30,8 +30,10 @@ const requirePermission = (requiredPermissions: string|null= 'user') => {
                 next();
             }else if(permission === 'user' && perms === 'user'){
                 next();
-            }else{
+            }else if(permission === 'banned'){
                 return res.status(403).json({ message: "Please wait for your ban to finish before performing this action again." });
+            }else{
+                return res.status(403).json({ message: "Permission mismatch" });
             }
 
             //return res.status(403).json({ message: "User lacks permissions" });

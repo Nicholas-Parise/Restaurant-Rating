@@ -65,17 +65,23 @@ router.get('/:username', async (req, res, next) => {
     if (!userId) return;
 
     const result = await db.query(
-      `SELECT r.id, r.name, r.pictures, r.type, r.slug 
-      FROM bookmarked_restaurant br
-      JOIN restaurants r ON br.restaurant_id = r.id
-      WHERE br.user_id = $1
+      `SELECT *, COUNT(*) OVER() AS totalBookmarked 
+        FROM (
+          SELECT r.id, r.name, r.pictures, r.type, r.slug 
+          FROM bookmarked_restaurant br
+          JOIN restaurants r ON br.restaurant_id = r.id
+          WHERE br.user_id = $1
+        ) sub
       LIMIT $2 OFFSET $3;`, [userId, pageSize, offset]);
 
     if (result.rows.length === 0) {
       return res.status(200).json({ message: 'No bookmarked restaurants' });
     }
 
-    res.status(200).json({ bookmarked: result.rows, totalBookmarked: result.rows.length });
+    const bookmarked = result.rows;
+    const totalBookmarked = bookmarked[0]?.totalBookmarked ?? 0;
+
+    res.status(200).json({ bookmarked, totalBookmarked});
   } catch (error) {
     console.error("Error fetching user:", error);
     res.status(500).json({ message: 'Error retrieving user data' });

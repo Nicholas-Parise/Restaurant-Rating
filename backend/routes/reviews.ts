@@ -6,7 +6,7 @@ import db from "../utils/db";
 import authenticate from "../middleware/authenticate";
 import createNotification from "../middleware/createNotification";
 
-import { getUserPermissions, isBanned, isMod, isNumeric } from "../utils/util";
+import { isNumeric, maxString } from "../utils/util";
 
 const router = express.Router();
 
@@ -59,7 +59,7 @@ router.get('/', authenticate, async (req, res, next) => {
 })
 
 
-// get logged in users reviews
+// get provided users reviews
 router.get('/:username', async (req, res, next) => {
 
   const username = req.params.username;
@@ -142,7 +142,7 @@ router.get('/:username', async (req, res, next) => {
 })
 
 
-// localhost:3000/reviews/restaurants/0?page=1&pageSize=10
+// Get all restaurants reviews
 router.get('/restaurants/:restaurantId', async (req, res, next) => {
   const restaurantId = req.params.restaurantId;
   const page = Number(req.query.page) || 1;
@@ -183,32 +183,48 @@ router.get('/restaurants/:restaurantId', async (req, res, next) => {
   }
 });
 
-
+// create a review
 router.post('/', authenticate, requirePermission(), async (req, res) => {
 
-  const { restaurant_id, liked, visited, score, description } = req.body;
+  const { restaurant_id, liked, visited, score } = req.body;
+  let {description} = req.body;
   const userId = req.user.userId; // Get user ID from authenticated token
 
   if (!restaurant_id) {
     return res.status(400).json({ message: "restaurant_id is required" });
   }
-  // make sure score is within bounds
   
+  // make sure score is within bounds
   if(!isNumeric(score) || !Number.isInteger(Number(score)) || Number(score) < 0 || Number(score) > 10)
     return res.status(400).json({ message: "Score must be an integer between 0 and 10" });
+
+  // Type checking
+  if (description !== undefined && typeof description !== "string") {
+    return res.status(400).json({ error: "description must be a string" });
+  }
+
+  if (liked !== undefined && typeof liked !== "boolean") {
+    return res.status(400).json({ error: "liked must be a boolean" });
+  }
+
+  if (visited !== undefined && typeof visited !== "boolean") {
+    return res.status(400).json({ error: "visited must be a boolean" });
+  }
+
+  description = maxString(description, 512);
 
   try {
 
     const result = await db.query(
       `INSERT INTO reviews (restaurant_id, user_id, liked, visited, score, description) 
-                VALUES ($1, $2, COALESCE($3, false), COALESCE($4, false), COALESCE($5, 0), $6) RETURNING *`,
+                VALUES ($1, $2, COALESCE($3, false), COALESCE($4, false), COALESCE($5, 0), $6) RETURNING id, restaurant_id, liked, visited, score, description, updated;`,
       [restaurant_id, userId, liked, visited, score, description]
     );
 
     return res.status(200).json(result.rows);
   } catch (error) {
     console.error("Error creating review:", error);
-    res.status(500).json({ error });
+    res.status(500).send('Internal Server Error');
   }
 
 });

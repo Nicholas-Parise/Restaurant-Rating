@@ -3,7 +3,7 @@ import db from "../utils/db";
 import authenticate from "../middleware/authenticate";
 import createNotification from "../middleware/createNotification";
 
-import { isBanned, isMod, deleteImage, getUserPermissions } from "../utils/util";
+import { isBanned, deleteImage, getUserPermissions } from "../utils/util";
 
 const router = express.Router();
 
@@ -85,6 +85,14 @@ router.get('/review/:reviewId', authenticate, requirePermission('moderator'), as
       GROUP BY r.id, u.id;`, [reviewId])
     ]);
 
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: "report not found." });
+    }
+
+    if (result2.rows.length === 0) {
+      return res.status(404).json({ error: "review not found." });
+    }
+
     const reports = result.rows;
     const review = result2.rows[0];
 
@@ -133,6 +141,14 @@ router.get('/user/:userReportId', authenticate, requirePermission('moderator'), 
       WHERE u.id = $1
       GROUP BY u.id, u.id;`, [userReportId])
     ]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: "report not found." });
+    }
+
+    if (result2.rows.length === 0) {
+      return res.status(404).json({ error: "user not found." });
+    }
 
     const reports = result.rows;
     const user = result2.rows[0];

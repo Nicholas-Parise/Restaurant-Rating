@@ -2,6 +2,7 @@ import express from "express";
 import db from "../utils/db";
 import authenticate from "../middleware/authenticate";
 import { getUserId } from "../utils/util";
+import requirePermission from "../middleware/requirePermission";
 
 const router = express.Router();
 
@@ -56,8 +57,7 @@ router.get('/', async (req, res, next) => {
 });
 
 
-// amount = fast 0 or full 1
-// localhost:3000/restaurants/search?page=1&pageSize=10?amount=0
+// Search though the DB with fuzzy search for a restaurant that matches the name, is nearby, or has the right tag
 router.get('/search', async (req, res, next) => {
 
   const searchTerm = req.query.q;
@@ -243,7 +243,7 @@ router.get('/search', async (req, res, next) => {
 });
 
 
-
+// get the top popular restaurants (to be fully implimented later)
 router.get('/popular', async (req, res, next) => {
 
   try {
@@ -269,13 +269,14 @@ router.get('/popular', async (req, res, next) => {
 
 
 // localhost:3000/restaurants
+// Get individual restaurants
 router.get('/:restaurantId', async (req, res, next) => {
 
   try {
     const restaurantId = Number(req.params.restaurantId);
 
     if (Number.isNaN(restaurantId) || !Number.isInteger(restaurantId)) {
-      return res.status(400).json({ error: "Invalid ID" });
+      return res.status(400).json({ error: "Invalid restaurantId" });
     }
 
     const[
@@ -306,6 +307,10 @@ router.get('/:restaurantId', async (req, res, next) => {
             LIMIT 20 OFFSET 0;`, [restaurantId])
     ]);
 
+    if (restaurantResult.rows.length === 0) {
+      return res.status(404).json({ message: 'restaurant not found' });
+    }
+
     const restaurants = restaurantResult.rows[0];
     const reviews = reviewResult.rows;
 
@@ -320,11 +325,80 @@ router.get('/:restaurantId', async (req, res, next) => {
   }
 });
 
-router.post('/', (req, res) => {
+router.post('/', authenticate, requirePermission('moderator'), async (req, res) => {
+  try {
 
-  res.status(200).json({
-    message: 'Post submitted'
-  });
+    const x = 'x';
+
+     const restaurantResult = await db.query(
+        `SELECT 1;`, [x]);
+
+    res.status(200).json({
+      message: 'Post submitted'
+    });
+
+  } catch (err) {
+    console.error(err);
+    res.status(500).send('Internal Server Error');
+  }
+});
+
+
+// update individual restaurants
+// not implimented yet
+router.put('/:restaurantId',  authenticate, requirePermission('moderator'), async (req, res, next) => {
+
+  try {
+    const restaurantId = Number(req.params.restaurantId);
+
+    if (Number.isNaN(restaurantId) || !Number.isInteger(restaurantId)) {
+      return res.status(400).json({ error: "Invalid restaurantId" });
+    }
+
+    const restaurantResult = await db.query(
+        `SELECT 1 FROM restaurants WHERE id = $1;`, [restaurantId]);
+
+    if (restaurantResult.rows.length === 0) {
+      return res.status(404).json({ message: 'restaurant not found' });
+    }
+
+    const restaurants = restaurantResult.rows[0];
+
+    res.status(400).json({restaurants});
+
+  } catch (err) {
+    console.error(err);
+    res.status(500).send('Internal Server Error');
+  }
+});
+
+
+// Delete individual restaurant
+// not implimented yet
+router.delete('/:restaurantId',  authenticate, requirePermission('admin'), async (req, res, next) => {
+
+  try {
+    const restaurantId = Number(req.params.restaurantId);
+
+    if (Number.isNaN(restaurantId) || !Number.isInteger(restaurantId)) {
+      return res.status(400).json({ error: "Invalid restaurantId" });
+    }
+
+    const restaurantResult = await db.query(
+      `SELECT 1 FROM restaurants WHERE id = $1;`, [restaurantId]);
+
+    if (restaurantResult.rows.length === 0) {
+      return res.status(404).json({ message: 'restaurant not found' });
+    }
+
+    res.status(400).json({
+      message: 'restaurant not deleted'
+    });
+
+  } catch (err) {
+    console.error(err);
+    res.status(500).send('Internal Server Error');
+  }
 });
 
 //module.exports = router;
