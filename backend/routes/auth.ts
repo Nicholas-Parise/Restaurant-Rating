@@ -355,8 +355,7 @@ router.post("/reset-password", forgotLimiter, async (req, res) => {
 
     try {
 
-        // Hash new password
-        const hashedPassword = await bcrypt.hash(password, 10);
+   
 
         const client = await db.connect();
 
@@ -395,6 +394,9 @@ router.post("/reset-password", forgotLimiter, async (req, res) => {
                 await client.query("COMMIT"); // Commit the transaction
                 return res.status(400).json({ error: "Account not found, or invalid token." });
             }
+
+            // Hash new password
+            const hashedPassword = await bcrypt.hash(password, 10);
 
             // Update password
             await client.query("UPDATE users SET password = $1 WHERE id = $2", [hashedPassword, user_id]);

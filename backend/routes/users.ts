@@ -151,11 +151,11 @@ router.put('/complete', authenticate, requirePermission(), async (req, res) => {
     let newHashedPassword: string | null = null;
 
     // Type checking
-    if (username !== undefined && typeof username !== "string") {
+    if (username === undefined || (username !== undefined && typeof username !== "string")) {
       return res.status(400).json({ error: "username must be a string" });
     }
 
-    if (password !== undefined && typeof password !== "string") {
+    if (password === undefined || (password !== undefined && typeof password !== "string")) {
       return res.status(400).json({ error: "password must be a string" });
     }
 
