@@ -111,7 +111,7 @@ updated TIMESTAMP
 
 CREATE TABLE popular(
 id SERIAL PRIMARY KEY,   
-restaurant_id BIGINT REFERENCES restaurants (id),
+restaurant_id BIGINT REFERENCES restaurants (id) ON DELETE CASCADE,
 priority INT,
 created TIMESTAMP DEFAULT NOW()
 );
