@@ -1,15 +1,24 @@
-const express = require('express');
-require("dotenv").config();
-const router = express.Router();
-const db = require('./db');
+import express from "express";
+import fs from "fs";
+import * as path from "path";
+
 const bodyParser = require('body-parser');
-const fs = require('fs/promises');
-const path = require('path');
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 
-const authenticate = require('./middleware/authenticate');
-const createNotification = require("./middleware/createNotification");
-const sendEmail = require("./middleware/sendEmail");
+import db from "../utils/db";
+import * as banned from '../banned-username-list.json';
+import createNotification from "../middleware/createNotification";
+import sendEmail from "../middleware/sendEmail";
+
+import '../middleware/oauth';
+import authenticate from "../middleware/authenticate";
+
+const router = express.Router();
+
+import * as dotenv from 'dotenv';
+import Stripe from "stripe";
+dotenv.config();
+
 
 router.post('/create-subscription-session', express.json(), authenticate, async (req, res) => {
     try {
@@ -19,6 +28,12 @@ router.post('/create-subscription-session', express.json(), authenticate, async 
             return res.status(400).json({ error: 'priceId is required' });
         }
 
+          // Validate priceId
+          // TODO: priceId to be determined at later date
+        if (!['x','y','z'].includes(priceId)) {
+            return res.status(400).json({ error: 'Invalid priceId' });
+        }
+
         const session = await stripe.checkout.sessions.create({
             mode: 'subscription',
             payment_method_types: ['card'],
@@ -26,6 +41,9 @@ router.post('/create-subscription-session', express.json(), authenticate, async 
             customer_email: req.user.email,
             success_url: `${process.env.FRONTEND_URL}/success?session_id={CHECKOUT_SESSION_ID}`,
             cancel_url: `${process.env.FRONTEND_URL}/cancel`,
+            metadata: {
+                userId: String(req.user.userId)
+            }
         });
 
         return res.json({ url: session.url, sessionId: session.id });
@@ -82,6 +100,19 @@ router.post('/reactivate-subscription', authenticate, async (req, res) => {
             cancel_at_period_end: false,
         });
 
+        if (!subscription) {
+            return res.json({ status: 'none' });
+        }
+
+        await db.query(`
+            UPDATE users
+            SET 
+                subscription_status = 'active',
+                subscription_ends = to_timestamp($1),
+                dateUpdated = NOW()
+            WHERE id = $2;
+            `, [Math.floor(new Date(subscription.items.data[0].current_period_end * 1000).getTime() / 1000),req.user.userId]);
+
         res.json({ message: 'Subscription reactivated.', subscription });
     } catch (err) {
         console.error('Error reactivating subscription:', err);
@@ -97,7 +128,7 @@ router.post('/webhook', bodyParser.raw({ type: 'application/json' }), async (req
             req.body,
             req.headers['stripe-signature'],
             process.env.STRIPE_WEBHOOK_SECRET);
-    } catch (err) {
+    } catch (err: any) {
         console.error('Webhook Error:', err.message);
         return res.sendStatus(400);
     }
@@ -121,10 +152,15 @@ router.post('/webhook', bodyParser.raw({ type: 'application/json' }), async (req
                 }
 
                 const email = session.customer_email;
+                const user_id = session.metadata.userId;
                 const customerId = session.customer;
                 const subscriptionId = session.subscription;
 
                 const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+
+                if (!subscription) {
+                    return res.json({ status: 'none' });
+                }
 
                 const user = await db.query(`
                 UPDATE users
@@ -134,18 +170,18 @@ router.post('/webhook', bodyParser.raw({ type: 'application/json' }), async (req
                     subscription_status = $3,
                     subscription_ends = to_timestamp($4),
                     subscription_plan = $5,
-                    dateUpdated = NOW(),
+                    updated = NOW(),
                     pro = TRUE
-                WHERE email = $6
+                WHERE id = $6
                 RETURNING *;
                 `, [customerId,
                     subscriptionId,
                     subscription.status,
                     subscription.items.data[0].current_period_end,
                     subscription.items.data[0].price.id,
-                    email]);
+                    user_id]);
 
-                await createNotification([user.rows[0].id],
+                await createNotification([user_id],
                     "You're a pro!", 
                     "Welcome to Deglazd Pro! You can now view and manage your subscription.", 
                     "/manage-subscription");
@@ -153,12 +189,13 @@ router.post('/webhook', bodyParser.raw({ type: 'application/json' }), async (req
                 await proEmail(email, user.rows[0].name, user.rows[0].subscription_ends);
 
                 console.log(`Subscription completed and updated for email: ${email}`);
-            } catch (err) {
+                return res.json({ received: true });
+            } catch (err: any) {
                 console.error('Failed to update user after checkout.session.completed:', err.message);
+                return res.status(500).json({ error: "Internal Server Error" });
             }
-
-            break;
         case 'customer.subscription.deleted':
+        case 'invoice.payment_failed':
             // Handle subscription cancellation
             const subscription = event.data.object;
             const stripecustomerId = subscription.customer;
@@ -171,16 +208,16 @@ router.post('/webhook', bodyParser.raw({ type: 'application/json' }), async (req
                     stripe_subscription_id = NULL,
                     subscription_ends = NOW(),
                     pro = FALSE,
-                    dateUpdated = NOW()
+                    updated = NOW()
                 WHERE stripe_customer_id  = $1;
                 `, [stripecustomerId]);
-
+                
                 console.log(`Subscription canceled for customer: ${stripecustomerId}`);
-            } catch (err) {
+                return res.json({ received: true });
+            } catch (err : any) {
                 console.error('Failed to update user after subscription.deleted:', err.message);
+                return res.status(500).json({ error: "Internal Server Error" });
             }
-
-            break;
     }
 
     res.json({ received: true });
@@ -189,10 +226,15 @@ router.post('/webhook', bodyParser.raw({ type: 'application/json' }), async (req
 
 router.get('/subscription', authenticate, async (req, res) => {
     try {
-        // Assume you stored the subscription ID for the user
+        // Check if they have something in the db
         const { subscriptionId } = await getSubscriptionForUser(req.user.userId);
+
+        if (!subscriptionId) {
+            return res.json({ status: 'none' });
+        }
+
         const subscription = await stripe.subscriptions.retrieve(subscriptionId, {
-            expand: ['default_payment_method']
+            expand: ['default_payment_method','items.data.price.product']
         });
 
         if (!subscription) {
@@ -200,14 +242,15 @@ router.get('/subscription', authenticate, async (req, res) => {
         }
 
         const price = subscription.items.data[0].price;
-        const product = price.product;
+        const product:Stripe.Product = price.product;
+        const productName = product.name;
 
         res.json({
             status: subscription.status,
             cancelAt: subscription.cancel_at ? new Date(subscription.cancel_at * 1000) : null,
             currentPeriodEnd: new Date(subscription.items.data[0].current_period_end * 1000),
             since: new Date(subscription.items.data[0].current_period_start * 1000),
-            plan: product.name,
+            plan: productName,
             price: {
                 amount: (price.unit_amount / 100).toFixed(2),
                 currency: price.currency.toUpperCase(),
@@ -225,14 +268,20 @@ router.get('/subscription', authenticate, async (req, res) => {
 */
 router.post('/cancel-subscription', authenticate, async (req, res) => {
     try {
+
         const { subscriptionId } = await getSubscriptionForUser(req.user.userId);
 
-        await db.query(`BEGIN;`);
-
+        if (!subscriptionId) {
+            return res.json({ status: 'none' });
+        }
 
         const updatedSub = await stripe.subscriptions.update(subscriptionId, {
             cancel_at_period_end: true,
         });
+
+        if (!updatedSub) {
+            return res.status(404).json({ status: 'subscription not found' });
+        }
 
         await db.query(`
             UPDATE users
@@ -240,18 +289,11 @@ router.post('/cancel-subscription', authenticate, async (req, res) => {
                 subscription_status = 'canceling',
                 subscription_ends = to_timestamp($1),
                 dateUpdated = NOW()
-            WHERE id = $2
-            RETURNING *;
+            WHERE id = $2;
             `, [Math.floor(new Date(updatedSub.items.data[0].current_period_end * 1000).getTime() / 1000),req.user.userId]);
 
-
-            
-        //const deleted = await stripe.subscriptions.cancel(subscriptionId);
-
-        await db.query(`COMMIT;`);
         res.json({ canceled: true, status: updatedSub.status, cancel_at: updatedSub.items.data[0].current_period_end });
     } catch (error) {
-        await db.query(`ROLLBACK;`);
         console.error('Error canceling subscription:', error);
         res.status(500).json({ error: 'Failed to cancel subscription' });
     }
@@ -297,16 +339,19 @@ async function getSubscriptionForUser(userId) {
 
 
 
-async function proEmail(to, first_name, next_billing_date){
+async function proEmail(to: string, first_name: string, next_billing_date){
 
-    let htmlTemplate = await fs.readFile(path.join(__dirname, './emailtemplates/ProAccount.html'), 'utf8');
-
+     const filePath = path.join(process.cwd(), 'emailtemplates','ProAccount.html');
+    let htmlTemplate: string = fs.readFileSync(filePath, 'utf8');
+    
+    const currentYear: number = new Date().getFullYear();
+    
     htmlTemplate = htmlTemplate
     .replace(/{{first_name}}/g, first_name)
-    .replace(/{{next_billing_date}}/g, next_billing_date) //new Date().toISOString().split('T')[0]
-    .replace(/{{current_year}}/g, new Date().getFullYear());    
+    .replace(/{{next_billing_date}}/g, next_billing_date)
+    .replace(/{{current_year}}/g, currentYear.toString());    
 
     await sendEmail(to,"Welcome to Deglazd Pro!",null,htmlTemplate);
 }
 
-module.exports = router;
+export default router;

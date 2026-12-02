@@ -21,31 +21,14 @@ import sitemapIndex from './routes/sitemap-index';
 import sitemapPage from './routes/sitemap-page';
 import webhooks from './routes/webhooks';
 
+import paymentRoutes from './routes/payments'
+
 const responseFormatter = require('./middleware/responseFormatter');
 const cookieParser = require("cookie-parser");
 
 const cors = require('cors');
 const app = express();
 
-// Middleware
-app.use(bodyParser.json());
-app.use(express.json());
-app.use(express.text({ type: "text/plain" }));
-app.use(cookieParser());
-
-// 2 = Cloudflare/CDN + Traefik
-app.set('trust proxy', 2);
-
-/*
-// CORS HEADERS
-app.use((req,res,next)=>{
-     res.setHeader('Access-Control-Allow-Origin','*');
-    res.setHeader('Access-Control-Allow-Headers','*');
-    //res.setHeader('Access-Control-Allow-Headers','Origin, Content-Type, X-Requested-With, Accept');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    next();
-})
-*/
 
 app.use(cors({
   origin: [
@@ -62,6 +45,18 @@ app.use(cors({
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']
 }));
 
+// 2 = Cloudflare/CDN + Traefik
+app.set('trust proxy', 2);
+// Middlewares
+app.use(express.text({ type: "text/plain" }));
+app.use(cookieParser());
+
+// stripe requires the un modified web request.
+app.use('/payments',paymentRoutes);
+
+// Middleware
+app.use(bodyParser.json());
+app.use(express.json());
 app.use(responseFormatter);
 
 // Routes
@@ -77,6 +72,7 @@ app.use('/lists',listRoutes);
 app.use('/reports',reportRoutes);
 app.use('/contacts',contactRoutes);
 app.use('/categories',categoryRoutes);
+
 
 app.use('/uploads', express.static('uploads'));
 app.use('/webhooks',webhooks);
