@@ -10,6 +10,7 @@ services:
         DOCKER_GID: 111
     image: restaurant-traefik:latest
     command:
+      - "--ping=true"
       - "--api.dashboard=true"
       - "--providers.docker=true"
       - "--providers.docker.watch=true"
@@ -32,6 +33,11 @@ services:
     volumes:
       - "/var/run/docker.sock:/var/run/docker.sock:ro"
       - "letsencrypt:/letsencrypt"
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 10s
+      timeout: 2s
+      retries: 3
 
   db:
     image: postgres:16-bookworm
