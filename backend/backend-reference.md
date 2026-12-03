@@ -862,7 +862,7 @@ Each `reviews[]`: `{ id, restaurant_id, liked, visited, score, description, upda
 - Inputs: path `userReportId` (user ID).
 - Success: `200 { reports, user }`.
   - `reports[]`: `{ reason, description, created, reporter }`.
-  - `user`: `{ id, username, name, bio, picture, report_count }`.
+  - `user`: `{ username, name, bio, picture, report_count }`.
 - `404`: if report or user is not found
 - `500`: `{ message: "Error retrieving user data" }`.
 
@@ -882,10 +882,10 @@ Each `reviews[]`: `{ id, restaurant_id, liked, visited, score, description, upda
 - `400`: transaction failure; `{ message: "Error deleting review" }`.
 - `500`: outer connection/setup failure; `{ message: "Error retrieving user data" }`.
 
-#### `POST /reports/user/:id/ban`
+#### `POST /reports/user/:username/ban`
 - Ban user and mark report as resolved
 - Middleware: `authenticate`, `requirePermission('moderator')`.
-- Inputs: path `id` (user ID).
+- Inputs: path `username` (username).
 - Success: `200 { message: "success" }`; changes target permission to banned, replaces display name/bio, resolves reports, and deletes profile image.
 - `400`: cannot ban admin; moderator can only be banned by admin; transaction failure `{ message: "Error banning user" }`.
 - `404 { message: "User cannot be found" }`: if user not found.

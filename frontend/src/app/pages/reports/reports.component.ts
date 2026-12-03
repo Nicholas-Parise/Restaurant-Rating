@@ -97,7 +97,7 @@ dismiss(report:ReportEntry):void{
 
 
 ban(users: UserEntry):void{
-  this.reportDataService.banUser(users.id);
+  this.reportDataService.banUser(users.username);
   this.router.navigate(['/reports']);
 }
 

@@ -51,7 +51,7 @@ GET /user/:userReportId → Get all reports on a user
 POST / → Add a new report     
 POST /:type/:id/dismiss → Dismiss a report     
 POST /review/:id/remove → Remove a review
-POST /user/:id/ban → Ban a user**  
+POST /user/:username/ban → Ban a user**  
 
 
 ## /payments

@@ -3,7 +3,7 @@ import db from "../utils/db";
 import authenticate from "../middleware/authenticate";
 import createNotification from "../middleware/createNotification";
 
-import { isBanned, deleteImage, getUserPermissions } from "../utils/util";
+import { isBanned, deleteImage, getUserPermissions, getUserId } from "../utils/util";
 
 const router = express.Router();
 
@@ -128,7 +128,6 @@ router.get('/user/:userReportId', authenticate, requirePermission('moderator'), 
       ORDER BY rep.created DESC;`, [userReportId]),
     db.query(
       `SELECT 
-          u.id,
           u.username,
           u.name,
           u.bio,
@@ -229,11 +228,17 @@ router.post('/review/:id/remove', authenticate, requirePermission('moderator'), 
  * a admin cannot be banned at all.
  * a moderator can only be banned by an admin.
  */
-router.post('/user/:id/ban', authenticate, requirePermission('moderator'), async (req, res, next) => {
+router.post('/user/:username/ban', authenticate, requirePermission('moderator'), async (req, res, next) => {
   try {
     const userId = req.user.userId; // Get user ID from authenticated token
-    const id = req.params.id;
+    const username = req.params.username;
+
+    const id = await getUserId(username, res);
     
+    if(!id){
+      return res.status(404).json({ message: "User not found" });
+    }
+
     const banneePermission = await getUserPermissions(id);
     const bannerPermission = await getUserPermissions(userId);
 

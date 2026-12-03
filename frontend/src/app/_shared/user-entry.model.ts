@@ -1,5 +1,4 @@
 export interface UserEntry {
-    id: number,
     name: string | null,
     email: string,
     username: string,

@@ -22,7 +22,7 @@ export class ProfileMenuComponent implements OnInit {
   @Input() isOpen: boolean = false;
   @Output() close = new EventEmitter<void>();
 
-  userEntry: UserEntry;
+  userEntry: UserEntry | null;
   authSubscription = new Subscription();
 
   notificationEntry: NotificationEntry[];
@@ -48,14 +48,12 @@ export class ProfileMenuComponent implements OnInit {
   ngOnInit(): void {
 
     this.authSubscription = this.authDataService.loginSubject.subscribe(userEntry => {
-      if(userEntry){
         this.authDataService.getIsLoggedIn().then(isLoggedIn => {
           if (isLoggedIn) {
             this.userEntry = this.authDataService.getUserEntry();
             this.notificationsDataService.Get();
           }
         });
-      }
     });
 
      this.notificationSubscription = this.notificationsDataService.NotificationSubject.subscribe(notificationEntry => {

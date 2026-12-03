@@ -21,7 +21,7 @@ export class NavbarComponent implements OnInit {
 
   dropdownOpen: boolean = false;
   loggedIn: boolean = false;
-  picture: string;
+  picture: string | null;
 
   authSubscription = new Subscription();
 
@@ -30,16 +30,10 @@ export class NavbarComponent implements OnInit {
   ngOnInit(): void {
 
      this.authSubscription = this.authDataService.loginSubject.subscribe(userEntry => {
-      if(userEntry){
         this.authDataService.getIsLoggedIn().then(isLoggedIn => {
-          if (isLoggedIn) {
-            this.picture = this.authDataService.getPicture();
-            this.loggedIn = true;
-          }
+          this.picture = this.authDataService.getPicture();
+          this.loggedIn = isLoggedIn;
         });
-      }else{
-        this.loggedIn = false;
-      }
     });
 
     this.authDataService.getIsLoggedIn().then(isLoggedIn => {

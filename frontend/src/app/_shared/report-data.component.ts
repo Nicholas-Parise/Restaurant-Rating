@@ -86,8 +86,8 @@ export class ReportDataService {
   }
 
 
-  banUser(id: string | number): void {
-    this.api.post<{ message: string }>(`reports/user/${id}/ban`, {}).subscribe((jsonData) => {
+  banUser(username: string): void {
+    this.api.post<{ message: string }>(`reports/user/${username}/ban`, {}).subscribe((jsonData) => {
       console.log(jsonData.message);
     })
   }

@@ -155,7 +155,7 @@ export class RestaurantDataService {
   }
 
 
-  getById(id: number) {
+  getById(id: number|string) {
     this.api.get<{ restaurants: RestaurantEntry[], reviews: ReviewEntry[] }>(`restaurants/${id}`).subscribe((jsonData) => {
       this.restaurantEntry = jsonData.restaurants;
       this.reviewsEntry = jsonData.reviews;
@@ -181,14 +181,14 @@ export class RestaurantDataService {
   }
 
 
-  addFavourite(restaurantId: number) {
+  addFavourite(restaurantId: number | string) {
     this.api.post<{ message: string }>(`favourites/${restaurantId}`, null).subscribe((jsonData) => {
       //this.restaurantEntry = jsonData.restaurants;
       //this.restaurantSubject.next(this.restaurantEntry);
     })
   }
 
-  removeFavourite(restaurantId: number) {
+  removeFavourite(restaurantId: number | string) {
     this.api.delete<{ message: string }>(`favourites/${restaurantId}`).subscribe((jsonData) => {
       //console.log(this.favouriteEntry);
       this.favouriteEntry = this.favouriteEntry.filter(res => res.id !== restaurantId);
@@ -197,7 +197,7 @@ export class RestaurantDataService {
   }
 
 
-  GetBookmarkResturaunts(restaurantId: number | null) {
+  GetBookmarkResturaunts(restaurantId: number | string | null) {
     this.api.get<{ bookmarked: RestaurantEntry[], totalBookmarked: number }>(`bookmarks?restaurant=${restaurantId}`).subscribe((jsonData) => {
       this.bookmarkEntry = jsonData.bookmarked;
       this.totalBookmarks = jsonData.totalBookmarked;
@@ -215,14 +215,14 @@ export class RestaurantDataService {
   }
 
 
-  addBookmark(restaurantId: number) {
+  addBookmark(restaurantId: number|string) {
     this.api.post<{ message: string }>(`bookmarks/${restaurantId}`, null).subscribe((jsonData) => {
       //this.restaurantEntry = jsonData.restaurants;
       //this.restaurantSubject.next(this.restaurantEntry);
     })
   }
 
-  removeBookmark(restaurantId: number) {
+  removeBookmark(restaurantId: number|string) {
     this.api.delete<{ message: string }>(`bookmarks/${restaurantId}`).subscribe((jsonData) => {
       this.bookmarkEntry = this.bookmarkEntry.filter(res => res.id !== restaurantId);
       this.bookmarkSubject.next(this.bookmarkEntry);

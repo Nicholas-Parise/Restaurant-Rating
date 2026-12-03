@@ -144,6 +144,7 @@ router.post('/login', async (req, res, next) => {
 
         await db.query("INSERT INTO sessions (user_id, token) VALUES ($1, $2)", [user.rows[0].id, token]);
 
+        console.log(token)
 
         const returnUser = user.rows[0];
 

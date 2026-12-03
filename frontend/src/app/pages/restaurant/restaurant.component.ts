@@ -150,7 +150,12 @@ export class RestaurantComponent implements OnInit {
   loadUserContent(): void {
     this.authDataService.getIsLoggedIn().then(isLoggedIn => {
       if (isLoggedIn) {
-        this.reviewDataService.getRestaurantUserReviews(this.restaurantEntry.id, this.authDataService.getUsername(), this.currentPage, this.pageSize);
+        if(this.authDataService.getUsername()){
+          return;
+        }else{
+        this.reviewDataService.getRestaurantUserReviews(this.restaurantEntry.id, (String)(this.authDataService.getUsername()), this.currentPage, this.pageSize);
+        }
+
         this.restaurantDataService.GetBookmarkResturaunts(this.restaurantEntry.id);
         this.listDataService.getLists();
       }

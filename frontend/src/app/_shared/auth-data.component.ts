@@ -16,7 +16,7 @@ export class AuthDataService {
   isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
   private loggedin: boolean | null = null;
-  private userEntry: UserEntry;
+  private userEntry: UserEntry | null;
   private loginCheckPromise: Promise<boolean> | null = null;
 
   loginSubject = new Subject<UserEntry|null>();
@@ -46,14 +46,14 @@ export class AuthDataService {
 
     return this.api.post<any>(`auth/login`, sendData).pipe(
       tap(response => {
-        if (response.token) {
-          const token = response.token;
-          localStorage.setItem('authToken', token);
-          this.loggedin = true;
-          this.userEntry = response;
-          // let things know we are logged in now
-          this.loginSubject.next(this.userEntry);
+        if (!this.api.USE_COOKIES && response.token) {
+          console.log("saved token")
+          localStorage.setItem('authToken', response.token);
         }
+        this.loggedin = true;
+        this.userEntry = response;
+        // let things know we are logged in now
+        this.loginSubject.next(this.userEntry);
       }),
       catchError((error) => {
         return throwError(() => error);
@@ -81,14 +81,13 @@ export class AuthDataService {
   }
 
 
-
-
-
   signOut(): void {
     this.api.post<{ message: string }>(`auth/logout`, null).subscribe((jsonData) => {
       console.log(jsonData);
     })
     localStorage.removeItem("authToken");
+    this.loggedin = false;
+    this.userEntry = null;
     this.loginCheckPromise = null;
     this.loginSubject.next(null);
   }
@@ -140,20 +139,29 @@ export class AuthDataService {
   }
 
 
-  getUsername(): string {
-    return this.userEntry.username;
+  getUsername(): string | null{
+    if (!this.userEntry) {
+      return null;
+    }
+    return this.userEntry?.username;
   }
 
-  getPicture(): string {
-    return this.userEntry.picture;
+  getPicture(): string | null{
+     if (!this.userEntry) {
+      return null;
+    }
+    return this.userEntry?.picture;
   }
 
-  getUserEntry(): UserEntry {
+  getUserEntry(): UserEntry | null{
+     if (!this.userEntry) {
+      return null;
+    }
     return this.userEntry;
   }
 
   getIsMod(): boolean{
-    return (this.userEntry.permissions == "admin" || this.userEntry.permissions == "moderator");
+    return (this.userEntry?.permissions == "admin" || this.userEntry?.permissions == "moderator");
   }
 
 
