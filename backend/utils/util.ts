@@ -128,3 +128,7 @@ export function isNumeric(value: unknown): boolean {
   return false;
 };
 
+
+export function isDateInPast(date: Date): boolean {
+  return date < new Date();
+}

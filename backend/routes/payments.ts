@@ -17,6 +17,7 @@ const router = express.Router();
 
 import * as dotenv from 'dotenv';
 import Stripe from "stripe";
+import { isDateInPast } from "../utils/util";
 dotenv.config();
 
 
@@ -32,6 +33,14 @@ router.post('/create-subscription-session', express.json(), authenticate, async 
           // TODO: priceId to be determined at later date
         if (!['x','y','z'].includes(priceId)) {
             return res.status(400).json({ error: 'Invalid priceId' });
+        }
+
+        // determine if subscription is still active
+        const stripeOutput = await stripeSubscription(req.user.userId);
+        if(stripeOutput != null){
+            if(stripeOutput.status_flag.isCurrentlySubscribed || stripeOutput.status_flag.isScheduledToCancel){
+                return res.status(400).json({ error: 'User already has a subscription' });
+            }
         }
 
         const session = await stripe.checkout.sessions.create({
@@ -109,7 +118,7 @@ router.post('/reactivate-subscription', authenticate, async (req, res) => {
             SET 
                 subscription_status = 'active',
                 subscription_ends = to_timestamp($1),
-                dateUpdated = NOW()
+                updated = NOW()
             WHERE id = $2;
             `, [Math.floor(new Date(subscription.items.data[0].current_period_end * 1000).getTime() / 1000),req.user.userId]);
 
@@ -195,7 +204,7 @@ router.post('/webhook', bodyParser.raw({ type: 'application/json' }), async (req
                 return res.status(500).json({ error: "Internal Server Error" });
             }
         case 'customer.subscription.deleted':
-        case 'invoice.payment_failed':
+        //case 'invoice.payment_failed':
             // Handle subscription cancellation
             const subscription = event.data.object;
             const stripecustomerId = subscription.customer;
@@ -226,37 +235,13 @@ router.post('/webhook', bodyParser.raw({ type: 'application/json' }), async (req
 
 router.get('/subscription', authenticate, async (req, res) => {
     try {
-        // Check if they have something in the db
-        const { subscriptionId } = await getSubscriptionForUser(req.user.userId);
 
-        if (!subscriptionId) {
+        const stripeOutput = stripeSubscription(req.user.userId);
+
+        if(!stripeOutput){
             return res.json({ status: 'none' });
         }
-
-        const subscription = await stripe.subscriptions.retrieve(subscriptionId, {
-            expand: ['default_payment_method','items.data.price.product']
-        });
-
-        if (!subscription) {
-            return res.json({ status: 'none' });
-        }
-
-        const price = subscription.items.data[0].price;
-        const product:Stripe.Product = price.product;
-        const productName = product.name;
-
-        res.json({
-            status: subscription.status,
-            cancelAt: subscription.cancel_at ? new Date(subscription.cancel_at * 1000) : null,
-            currentPeriodEnd: new Date(subscription.items.data[0].current_period_end * 1000),
-            since: new Date(subscription.items.data[0].current_period_start * 1000),
-            plan: productName,
-            price: {
-                amount: (price.unit_amount / 100).toFixed(2),
-                currency: price.currency.toUpperCase(),
-                interval: price.recurring.interval,
-            },
-        });
+        return res.json(stripeOutput);
     } catch (error) {
         console.error('Error fetching subscription:', error);
         res.status(500).json({ error: 'Could not fetch subscription' });
@@ -288,7 +273,7 @@ router.post('/cancel-subscription', authenticate, async (req, res) => {
             SET 
                 subscription_status = 'canceling',
                 subscription_ends = to_timestamp($1),
-                dateUpdated = NOW()
+                updated = NOW()
             WHERE id = $2;
             `, [Math.floor(new Date(updatedSub.items.data[0].current_period_end * 1000).getTime() / 1000),req.user.userId]);
 
@@ -300,7 +285,7 @@ router.post('/cancel-subscription', authenticate, async (req, res) => {
 });
 
 
-async function getSubscriptionForUser(userId) {
+async function getSubscriptionForUser(userId : string|number) : Promise<StripeUser>{
     try {
         const result = await db.query(
             `
@@ -322,6 +307,8 @@ async function getSubscriptionForUser(userId) {
         if (!user.stripe_customer_id || !user.stripe_subscription_id) {
             return {
                 subscribed: false,
+                subscriptionId: user.stripe_subscription_id,
+                status: user.subscription_status,
                 reason: 'No Stripe subscription linked to this account',
             };
         }
@@ -337,6 +324,75 @@ async function getSubscriptionForUser(userId) {
     }
 }
 
+
+async function stripeSubscription(userId: string|number): Promise<StripeOutput|null>{
+    try {
+        // Check if they have something in the db
+        const { subscriptionId } = await getSubscriptionForUser(userId);
+
+        if (!subscriptionId) {
+            return null;
+        }
+
+        const subscription = await stripe.subscriptions.retrieve(subscriptionId, {
+            expand: ['default_payment_method','items.data.price.product']
+        });
+
+        if (!subscription) {
+            return null;
+        }
+
+        const price = subscription.items.data[0].price;
+        const product:Stripe.Product = price.product;
+        const productName = product.name;
+
+        return {
+            status: subscription.status,
+            cancelAt: subscription.cancel_at ? new Date(subscription.cancel_at * 1000) : null,
+            currentPeriodEnd: new Date(subscription.items.data[0].current_period_end * 1000),
+            since: new Date(subscription.items.data[0].current_period_start * 1000),
+            plan: productName,
+            price: {
+                amount: (price.unit_amount / 100).toFixed(2),
+                currency: price.currency.toUpperCase(),
+                interval: price.recurring.interval,
+            },
+            status_flag: {
+                isCanceled: subscription.status === 'canceled',
+                isScheduledToCancel: subscription.cancel_at_period_end || Boolean(subscription.cancel_at),
+                isCurrentlySubscribed: ['active', 'trialing'].includes(subscription.status),
+            }
+        };
+    } catch (error) {
+        console.error('Error fetching subscription:', error);
+        throw error;
+    }
+}
+
+interface StripeUser{
+    subscribed: boolean;
+    subscriptionId: string,
+    status: string;
+    reason?: string;
+}
+
+interface StripeOutput{
+    status: string;
+    cancelAt: Date|null;
+    currentPeriodEnd: Date;
+    since: Date;
+    plan: string;
+    price: {
+        amount: string|number;
+        currency: string;
+        interval: any;
+    };
+    status_flag: {
+        isCanceled: Boolean;
+        isScheduledToCancel: Boolean;
+        isCurrentlySubscribed: Boolean;
+    };
+}
 
 
 async function proEmail(to: string, first_name: string, next_billing_date){
