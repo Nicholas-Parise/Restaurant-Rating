@@ -1,3 +1,8 @@
+ping: {}
+
+api:
+  dashboard: true
+
 entryPoints:
   web:
     address: ":80"
@@ -56,3 +61,20 @@ entryPoints:
         - "2405:8100::/32"
         - "2a06:98c0::/29"
         - "2c0f:f248::/32"
+
+providers:
+  docker:
+    exposedByDefault: false
+    watch: true
+  file:
+    directory: /etc/traefik/dynamic
+    watch: true
+
+certificatesResolvers:
+  letsencrypt:
+    acme:
+      email: "1nicholasparise@gmail.com"
+      storage: "/letsencrypt/acme.json"
+      httpChallenge:
+        entryPoint: web
+      caserver: "https://acme-staging-v02.api.letsencrypt.org/directory"
